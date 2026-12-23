@@ -70,6 +70,8 @@ The number of tokens follows the HP:
 - When the marked HP reaches the maximum, the whole horde is removed from the map.
 - If you clear HP, the tokens come back near the leader, up to the horde's original size.
 
+The Undo button on the damage card in chat has no effect once the token that was hit is gone. Clear the HP on any other member instead, and the tokens come back.
+
 The horde is one adversary, so an area attack that hits several of its tokens counts once. The damage applied is the one rolled against the first token hit. The same goes for healing.
 
 ### Step 5: dissolve when the fight is over
@@ -113,7 +115,7 @@ Install it from the Foundry VTT module browser, or use this manifest link:
 https://github.com/brunocalado/dh-horde/releases/latest/download/module.json
 ```
 
-It needs Foundry VTT v14 and the Daggerheart system, version 2.10.5 or later.
+It needs Foundry VTT v14 and the Daggerheart system, version 2.14.1 or later.
 
 ## ⚖️ Credits & License
 

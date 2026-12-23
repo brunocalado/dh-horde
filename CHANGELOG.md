@@ -1,5 +1,6 @@
 # Unreleased
 
+- [Breaking][Changed] Requires Daggerheart 2.14.1 or later. Earlier system versions are not supported.
 - [Fixed] An area heal that hits several tokens of the same horde posts its chat summary again on Daggerheart 2.14. It failed with an error, and no target of the roll got a summary or an Undo button.
 - [Fixed] Tokens that come back when a horde is healed no longer land on top of members that are still on the map.
 - [Fixed] Move All no longer sends two tokens to the same cell when something blocks the way, or when it is pressed again.
