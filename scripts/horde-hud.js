@@ -7,6 +7,7 @@
  */
 import { MODULE_ID } from './constants.js';
 import { Config } from './config.js';
+import { Dashboard } from './dashboard.js';
 import { HordeManager } from './horde-manager.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -91,7 +92,7 @@ class HordeHudDialog extends HandlebarsApplicationMixin(ApplicationV2) {
 
     static #onOpenDashboard() {
         this.close();
-        window.HordeDashboard?.open();
+        Dashboard.open();
     }
 }
 

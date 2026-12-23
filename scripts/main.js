@@ -23,19 +23,18 @@ import { HordeDamageFilter } from './horde-damage-filter.js';
  */
 Hooks.once('setup', () => {
     Config.init();
+    Dashboard.init();
 });
 
 /**
  * Initialize all subsystems once Foundry is fully ready.
- * HUD injection, auto-promotion hooks, damage filter, PIXI markers,
- * and dashboard registration all happen here.
+ * HUD injection, auto-promotion hooks, damage filter and PIXI markers all happen here.
  */
 Hooks.once('ready', () => {
     HordeHud.init();
     HordeManager.init();
     HordeDamageFilter.init();
     VisualMarkers.init();
-    Dashboard.init();
 
     console.log(`${MODULE_ID} | Ready! v${game.modules.get(MODULE_ID).version}`);
 });

@@ -19,9 +19,6 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
  */
 export class Dashboard extends HandlebarsApplicationMixin(ApplicationV2) {
 
-    /** @type {Dashboard|null} Singleton instance */
-    static #instance;
-
     /** @type {Set<string>} Tracks which group panels are currently expanded */
     #expandedGroups = new Set();
 
@@ -47,11 +44,20 @@ export class Dashboard extends HandlebarsApplicationMixin(ApplicationV2) {
     };
 
     /**
-     * Exposes Dashboard globally for HUD dialog and macro access.
-     * Called during the Foundry 'ready' hook via main.js.
+     * Registers the settings menu that opens the Dashboard, and exposes it
+     * globally for macros.
+     * Called during the Foundry 'setup' hook via main.js.
      */
     static init() {
         window.HordeDashboard = Dashboard;
+        game.settings.registerMenu(MODULE_ID, 'hordeDashboard', {
+            name: 'DH_HORDE.SETTINGS.dashboardMenu.name',
+            label: 'DH_HORDE.SETTINGS.dashboardMenu.label',
+            hint: 'DH_HORDE.SETTINGS.dashboardMenu.hint',
+            icon: 'fas fa-chess-rook',
+            type: Dashboard,
+            restricted: true
+        });
     }
 
     /**
@@ -62,8 +68,10 @@ export class Dashboard extends HandlebarsApplicationMixin(ApplicationV2) {
             notify('warn', 'gmOnly');
             return;
         }
-        if (!Dashboard.#instance) Dashboard.#instance = new Dashboard();
-        Dashboard.#instance.render(true);
+        // The settings menu creates its own instance, so the open one is looked up
+        // in Foundry's registry instead of being kept here.
+        const app = foundry.applications.instances.get(Dashboard.DEFAULT_OPTIONS.id) ?? new Dashboard();
+        app.render(true);
     }
 
     // -----------------------------------------

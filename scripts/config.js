@@ -33,45 +33,14 @@ class HordeGroupDataModel extends foundry.abstract.DataModel {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HordeDashboardMenu — shell that immediately opens the Dashboard
-// ─────────────────────────────────────────────────────────────────────────────
-class HordeDashboardMenu extends foundry.applications.api.ApplicationV2 {
-    static DEFAULT_OPTIONS = {
-        id: `${MODULE_ID}-dashboard-shell`,
-        window: { title: "DH_HORDE.DASHBOARD.title" }
-    };
-    async _renderHTML()  { return null; }
-    async _replaceHTML() {}
-
-    /**
-     * Immediately closes the shell and opens the Dashboard.
-     * Triggered by the Foundry settings menu button.
-     */
-    async _onRender(_ctx, _opts) {
-        this.close({ animate: false });
-        window.HordeDashboard?.open();
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Config
 // ─────────────────────────────────────────────────────────────────────────────
 export class Config {
     /**
-     * Registers all module settings and menus.
+     * Registers the module settings.
      * Called during the Foundry 'setup' hook.
      */
     static init() {
-
-        // ── Menu: Horde Dashboard ─────────────────────────────────────────
-        game.settings.registerMenu(MODULE_ID, 'hordeDashboard', {
-            name: 'DH_HORDE.SETTINGS.dashboardMenu.name',
-            label: 'DH_HORDE.SETTINGS.dashboardMenu.label',
-            hint: 'DH_HORDE.SETTINGS.dashboardMenu.hint',
-            icon: 'fas fa-chess-rook',
-            type: HordeDashboardMenu,
-            restricted: true
-        });
 
         // ── Single array setting for all horde group data ─────────────────
         game.settings.register(MODULE_ID, 'groups', {
