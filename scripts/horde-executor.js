@@ -91,16 +91,23 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
         reservedCells.add(cellKey(lattice.toCell(x, y)));
     }
 
-    let spiralIdx = 0;
-    while (destCells.length < count && spiralIdx < spiralOffsets.length) {
-        const offset = spiralOffsets[spiralIdx++];
-        const cell   = { x: leaderCellX + offset.x, y: leaderCellY + offset.y };
+    const maxRing   = Math.max(...spiralOffsets.map(o => Math.max(Math.abs(o.x), Math.abs(o.y))));
+    const reachable = getReachableCells(leaderCell, maxRing + Math.max(lw, lh), lattice);
 
-        if (reservedCells.has(cellKey(cell))) continue;
-        if (isCellOccupied(originToken, lattice.place(originToken, cell), excludeIds)) continue;
+    // Cells the copies can walk to come first. A closed room can be too small for the
+    // horde, and only then do the rest go to the nearest free cells past its walls.
+    for (const walkable of [true, false]) {
+        for (const offset of spiralOffsets) {
+            if (destCells.length >= count) break;
+            const cell = { x: leaderCellX + offset.x, y: leaderCellY + offset.y };
 
-        reservedCells.add(cellKey(cell));
-        destCells.push(cell);
+            if (reachable.has(cellKey(cell)) !== walkable) continue;
+            if (reservedCells.has(cellKey(cell))) continue;
+            if (isCellOccupied(originToken, lattice.place(originToken, cell), excludeIds)) continue;
+
+            reservedCells.add(cellKey(cell));
+            destCells.push(cell);
+        }
     }
 
     if (destCells.length === 0) return none;
@@ -152,8 +159,13 @@ async function spawnCrawl(token, originCell, destCell, lattice) {
     const path = findPath(originCell, destCell, lattice);
 
     if (!path || path.length < 2) {
-        // Fallback: direct teleport if no path found
-        await tokenDoc.update(lattice.place(token, destCell));
+        // No way to walk there. A plain update would be stopped by the wall in between.
+        await tokenDoc.move([lattice.place(token, destCell)], {
+            method: 'api',
+            showRuler: false,
+            constrainOptions: { ignoreWalls: true },
+            animate: false
+        });
         return;
     }
 
@@ -280,8 +292,8 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
             const start     = getFinalBounds(memberToken);
             const startCell = lattice.toCell(start.x, start.y);
 
-            let bestDestCell = null;
-            let bestSlotIdx  = -1;
+            let bestRoute   = null;
+            let bestSlotIdx = -1;
 
             for (let si = 0; si < spiralPositions.length; si++) {
                 if (usedSlotIndices.has(si)) continue;
@@ -294,51 +306,53 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
                 const path = findPath(startCell, slotCell, lattice);
                 if (!path) continue;
 
-                const stepIdx  = Math.min(path.length - 1, maxStep);
-                const stopCell = path[stepIdx];
+                const stopCell = path[Math.min(path.length - 1, maxStep)];
 
-                const candidateOffsets = generateSpiralPositions(32, 0);
-                let foundCell = null;
-
-                for (const offset of candidateOffsets) {
+                for (const offset of generateSpiralPositions(32, 0)) {
                     const cell = { x: stopCell.x + offset.x, y: stopCell.y + offset.y };
 
                     if (reservedCells.has(cellKey(cell))) continue;
                     if (isCellOccupied(memberToken, lattice.place(memberToken, cell), hordeIds)) continue;
 
-                    foundCell = cell;
+                    // The free cell may be off the path, even on the other side of a wall.
+                    const route = findPath(startCell, cell, lattice);
+                    if (!route || route.length - 1 > maxStep) continue;
+
+                    bestRoute = route;
                     break;
                 }
 
-                if (!foundCell) continue;
+                if (!bestRoute) continue;
 
-                bestDestCell = foundCell;
-                bestSlotIdx  = si;
+                bestSlotIdx = si;
                 break;
             }
 
-            if (bestDestCell === null) {
+            if (!bestRoute) {
                 console.warn(`${MODULE_ID} | (moveHordeTowardTarget) [${memberToken.name}]: no free destination found.`);
                 continue;
             }
 
             usedSlotIndices.add(bestSlotIdx);
-            reservedCells.add(cellKey(bestDestCell));
-            assignments.push({ memberToken, destCell: bestDestCell });
+            reservedCells.add(cellKey(bestRoute.at(-1)));
+            assignments.push({ memberToken, route: bestRoute });
         }
     }
 
-    const updates = [];
-    for (const { memberToken, destCell } of assignments) {
-        const sp = lattice.place(memberToken, destCell);
-        const { x, y } = getFinalBounds(memberToken);
-        if (sp.x === x && sp.y === y) continue;
-        updates.push({ _id: memberToken.id, x: sp.x, y: sp.y });
+    // Each member follows its own path. A plain position update goes in a straight line
+    // and stops at the first wall, off the grid and on top of the others that hit it.
+    const instructions = {};
+    for (const { memberToken, route } of assignments) {
+        if (route.length < 2) continue;
+        instructions[memberToken.id] = {
+            waypoints: simplifyPath(route).slice(1).map(cell => lattice.place(memberToken, cell)),
+            method: 'api',
+            showRuler: false,
+            constrainOptions: { ignoreWalls: true }
+        };
     }
 
-    if (updates.length > 0) {
-        await canvas.scene.updateEmbeddedDocuments('Token', updates);
-    }
+    if (!foundry.utils.isEmpty(instructions)) await canvas.scene.moveTokens(instructions);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -384,14 +398,47 @@ async function gatherToken(memberToken, targetCellPos, lattice, takenCells, rese
     console.warn(`${MODULE_ID} | (gatherToken) [${memberToken.name}]: no reachable free cell found within ${GATHER_MAX_SEARCH} attempts, leaving in place.`);
 }
 
-function findPath(startCell, goalCell, lattice, maxIterations = 800) {
-    const gs  = lattice.size;
-    const key = (x, y) => `${x},${y}`;
+const NEIGHBOURS = [
+    { x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 },
+    { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }, { x: -1, y: -1 }
+];
 
-    const dirs = [
-        { x: 0, y: -1 }, { x: 1, y: 0 }, { x: 0, y: 1 }, { x: -1, y: 0 },
-        { x: 1, y: -1 }, { x: 1, y: 1 }, { x: -1, y: 1 }, { x: -1, y: -1 }
-    ];
+/** Whether a wall stands between the centres of two neighbouring cells. */
+function isStepBlocked(from, to, lattice) {
+    const half   = lattice.size / 2;
+    const fromPt = lattice.toPoint(from.x, from.y);
+    const toPt   = lattice.toPoint(to.x, to.y);
+    return CONFIG.Canvas.polygonBackends.move.testCollision(
+        { x: fromPt.x + half, y: fromPt.y + half },
+        { x: toPt.x + half, y: toPt.y + half },
+        { type: 'move', mode: 'any' }
+    );
+}
+
+/**
+ * Keys of every cell that can be walked to from startCell without going further than
+ * maxRing cells away from it. One search for all of them, because asking findPath about
+ * each cell behind a wall would exhaust its iterations every time.
+ */
+function getReachableCells(startCell, maxRing, lattice) {
+    const reachable = new Set([cellKey(startCell)]);
+    const queue     = [startCell];
+
+    for (const cell of queue) {
+        for (const dir of NEIGHBOURS) {
+            const next = { x: cell.x + dir.x, y: cell.y + dir.y };
+            if (Math.max(Math.abs(next.x - startCell.x), Math.abs(next.y - startCell.y)) > maxRing) continue;
+            if (reachable.has(cellKey(next)) || isStepBlocked(cell, next, lattice)) continue;
+            reachable.add(cellKey(next));
+            queue.push(next);
+        }
+    }
+
+    return reachable;
+}
+
+function findPath(startCell, goalCell, lattice, maxIterations = 800) {
+    const key = (x, y) => `${x},${y}`;
 
     const heuristic = (a, b) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 
@@ -427,21 +474,14 @@ function findPath(startCell, goalCell, lattice, maxIterations = 800) {
         openSet.delete(currentKey);
         closedSet.add(currentKey);
 
-        for (const dir of dirs) {
+        for (const dir of NEIGHBOURS) {
             const nx = current.x + dir.x;
             const ny = current.y + dir.y;
             const nk = key(nx, ny);
 
             if (closedSet.has(nk)) continue;
 
-            const fromPt     = lattice.toPoint(current.x, current.y);
-            const toPt       = lattice.toPoint(nx, ny);
-            const fromCenter = { x: fromPt.x + gs / 2, y: fromPt.y + gs / 2 };
-            const toCenter   = { x: toPt.x  + gs / 2, y: toPt.y  + gs / 2 };
-            const wallHit    = CONFIG.Canvas.polygonBackends.move.testCollision(
-                fromCenter, toCenter, { type: 'move', mode: 'any' }
-            );
-            if (wallHit) continue;
+            if (isStepBlocked(current, { x: nx, y: ny }, lattice)) continue;
 
             const moveCost   = (dir.x !== 0 && dir.y !== 0) ? 1.414 : 1;
             const tentativeG = current.g + moveCost;

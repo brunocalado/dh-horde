@@ -6,6 +6,8 @@
 - [Fixed] Tokens that come back when a horde is healed no longer land on top of members that are still on the map.
 - [Fixed] Move All no longer sends two tokens to the same cell when something blocks the way, or when it is pressed again.
 - [Fixed] New horde tokens start from the leader's cell instead of half a cell away from it.
+- [Fixed] Move Close and Move Far walk around walls. The tokens went in a straight line, stopped at the first wall and could end up on top of each other.
+- [Fixed] Multiplying a horde next to a wall keeps the copies on the leader's side. They go past the wall only when there is no room left on that side.
 
 # 0.0.8
 
