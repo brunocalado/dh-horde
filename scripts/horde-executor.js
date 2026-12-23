@@ -72,7 +72,8 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
     const { w: lw, h: lh } = getTokenSizeInCells(originToken);
     const leaderStartRing   = Math.ceil(Math.max(lw, lh) / 2);
 
-    const leaderCell  = lattice.toCell(originToken.document.x, originToken.document.y);
+    const origin      = getFinalBounds(originToken);
+    const leaderCell  = lattice.toCell(origin.x, origin.y);
     const leaderCellX = leaderCell.x + Math.floor(lw / 2);
     const leaderCellY = leaderCell.y + Math.floor(lh / 2);
 
@@ -81,7 +82,7 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
     const reservedPositions  = new Set();
     const destCells          = [];   // { x, y } in pixel coords, snapped
 
-    const originSnapped = lattice.snap(originToken.document.x, originToken.document.y);
+    const originSnapped = lattice.snap(origin.x, origin.y);
     reservedPositions.add(`${originSnapped.x},${originSnapped.y}`);
 
     // Reserve cells already occupied by existing horde members so new tokens
@@ -89,7 +90,8 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
     for (const id of excludeIds) {
         const tok = canvas.tokens.get(id);
         if (!tok || tok.id === originToken.id) continue;
-        const sp = lattice.snap(tok.document.x, tok.document.y);
+        const { x, y } = getFinalBounds(tok);
+        const sp = lattice.snap(x, y);
         reservedPositions.add(`${sp.x},${sp.y}`);
     }
 
@@ -114,8 +116,6 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
     const createdIds   = [];
     const movePromises = [];
 
-    const originCell = lattice.toCell(originToken.document.x, originToken.document.y);
-
     for (const dest of destCells) {
         // Create the copy at the origin position
         const [doc] = await scene.createEmbeddedDocuments('Token', [
@@ -131,7 +131,7 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
         if (liveToken) {
             const destCell = lattice.toCell(dest.x, dest.y);
             // Fire-and-forget: store the promise so we can await all at the end
-            movePromises.push(spawnCrawl(liveToken, originCell, destCell, lattice));
+            movePromises.push(spawnCrawl(liveToken, leaderCell, destCell, lattice));
         }
 
         // Stagger: wait before spawning the next copy
@@ -230,6 +230,7 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
     if (mode === 'all') {
         const allMovers    = memberGroups.flat();
         const reservedIds  = new Set(allMovers.map(t => t.id));
+        const takenCells   = new Set();
         const movePromises = [];
 
         for (let gi = 0; gi < targetArray.length; gi++) {
@@ -239,7 +240,8 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
 
             const { w: tw, h: th } = getTokenSizeInCells(targetToken);
             const startRing   = Math.ceil(Math.max(tw, th) / 2);
-            const targetCell0 = lattice.toCell(targetToken.document.x, targetToken.document.y);
+            const targetBounds = getFinalBounds(targetToken);
+            const targetCell0 = lattice.toCell(targetBounds.x, targetBounds.y);
             const targetCellX = targetCell0.x + Math.floor(tw / 2);
             const targetCellY = targetCell0.y + Math.floor(th / 2);
             const spiralPositions = generateSpiralPositions(members.length, startRing);
@@ -251,7 +253,7 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
                     x: targetCellX + spiralPositions[i].x,
                     y: targetCellY + spiralPositions[i].y
                 };
-                movePromises.push(gatherToken(memberToken, targetCell, lattice, new Set(reservedIds), 48, MOVE_ALL_SPEED));
+                movePromises.push(gatherToken(memberToken, targetCell, lattice, takenCells, new Set(reservedIds), 48, MOVE_ALL_SPEED));
             }
         }
 
@@ -265,11 +267,6 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
     const hordeIds      = new Set(memberTokens.map(t => t.id));
     const reservedCells = new Set();
 
-    for (const t of memberTokens) {
-        const snapped = lattice.snap(t.document.x, t.document.y);
-        reservedCells.add(`${snapped.x},${snapped.y}`);
-    }
-
     const assignments = [];
 
     for (let gi = 0; gi < targetArray.length; gi++) {
@@ -279,7 +276,8 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
 
         const { w: tw, h: th } = getTokenSizeInCells(targetToken);
         const startRing   = Math.ceil(Math.max(tw, th) / 2);
-        const targetCell0 = lattice.toCell(targetToken.document.x, targetToken.document.y);
+        const targetBounds = getFinalBounds(targetToken);
+        const targetCell0 = lattice.toCell(targetBounds.x, targetBounds.y);
         const targetCellX = targetCell0.x + Math.floor(tw / 2);
         const targetCellY = targetCell0.y + Math.floor(th / 2);
 
@@ -287,8 +285,8 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
         const usedSlotIndices = new Set();
 
         for (const memberToken of members) {
-            const tokenDoc  = memberToken.document;
-            const startCell = lattice.toCell(tokenDoc.x, tokenDoc.y);
+            const start     = getFinalBounds(memberToken);
+            const startCell = lattice.toCell(start.x, start.y);
 
             let bestDestCell = null;
             let bestSlotIdx  = -1;
@@ -302,7 +300,7 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
                 };
 
                 const path = findPath(startCell, slotCell, lattice);
-                if (!path || path.length < 2) continue;
+                if (!path) continue;
 
                 const stepIdx  = Math.min(path.length - 1, maxStep);
                 const stopCell = path[stepIdx];
@@ -345,7 +343,8 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
     const updates = [];
     for (const { memberToken, destCell } of assignments) {
         const sp = lattice.toPoint(destCell.x, destCell.y);
-        if (sp.x === memberToken.document.x && sp.y === memberToken.document.y) continue;
+        const { x, y } = getFinalBounds(memberToken);
+        if (sp.x === x && sp.y === y) continue;
         updates.push({ _id: memberToken.id, x: sp.x, y: sp.y });
     }
 
@@ -358,13 +357,14 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
 // Movement utilities
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function gatherToken(memberToken, targetCellPos, lattice, reservedIds = new Set(), maxSearch = 48, speed = 'fast') {
+async function gatherToken(memberToken, targetCellPos, lattice, takenCells, reservedIds = new Set(), maxSearch = 48, speed = 'fast') {
     const tokenDoc = memberToken.document;
     if (!tokenDoc) return;
 
     const preset = GATHER_SPEED[speed] ?? GATHER_SPEED.fast;
 
-    const startCell = lattice.toCell(tokenDoc.x, tokenDoc.y);
+    const start     = getFinalBounds(memberToken);
+    const startCell = lattice.toCell(start.x, start.y);
 
     const candidates = generateSpiralPositions(maxSearch, 0);
 
@@ -375,11 +375,18 @@ async function gatherToken(memberToken, targetCellPos, lattice, reservedIds = ne
         };
 
         const snapped = lattice.toPoint(goalCell.x, goalCell.y);
+        const posKey  = `${snapped.x},${snapped.y}`;
 
+        // The other members have not moved yet when this runs, so the cells they were
+        // given are only known from here.
+        if (takenCells.has(posKey)) continue;
         if (isCellOccupied(memberToken, snapped.x, snapped.y, reservedIds)) continue;
 
         const path = findPath(startCell, goalCell, lattice);
-        if (!path || path.length < 2) continue;
+        if (!path) continue;
+
+        takenCells.add(posKey);
+        if (path.length < 2) return; // already there
 
         if (preset.stepByStep) {
             for (let i = 1; i < path.length; i++) {
@@ -522,8 +529,9 @@ function createLattice(anchorToken) {
     // cell indices stay small. Double modulo keeps a negative coordinate positive.
     // TokenDocument x/y and Scene grid.size are integer fields, so every lattice point
     // is an integer too — TokenDocument would reject a fractional coordinate.
-    const ox = gridless ? (((anchorToken.document.x % size) + size) % size) : 0;
-    const oy = gridless ? (((anchorToken.document.y % size) + size) % size) : 0;
+    const anchor = getFinalBounds(anchorToken);
+    const ox = gridless ? (((anchor.x % size) + size) % size) : 0;
+    const oy = gridless ? (((anchor.y % size) + size) % size) : 0;
 
     return {
         size,
@@ -544,14 +552,8 @@ function createLattice(anchorToken) {
 
         /** Pixel coordinates → top-left pixel coordinates of the containing cell. */
         snap(x, y) {
-            if (gridless) {
-                const cell = this.toCell(x, y);
-                return this.toPoint(cell.x, cell.y);
-            }
-            // GRID_SNAPPING_MODE was relocated in some V14 builds; fall back to the raw bitmask (1 = TOP_LEFT_VERTEX).
-            const snapModes = foundry.CONST.GRID_SNAPPING_MODE ?? foundry.grid?.BaseGrid?.SNAPPING_MODES;
-            const mode = snapModes?.TOP_LEFT_VERTEX ?? 1;
-            return canvas.grid.getSnappedPoint({ x, y }, { mode });
+            const cell = this.toCell(x, y);
+            return this.toPoint(cell.x, cell.y);
         }
     };
 }
@@ -584,10 +586,21 @@ function generateSpiralPositions(count, startRing = 1) {
     return positions;
 }
 
+/**
+ * A token's final position and size. While a token animates, Foundry merges the
+ * in-between values into its document, so document.x or width would place other
+ * tokens against a moving target.
+ * @param {Token} token
+ * @returns {{x: number, y: number, width: number, height: number}}
+ */
+function getFinalBounds(token) {
+    const { x, y, width, height } = token.document._source;
+    return { x, y, width, height };
+}
+
 function getTokenSizeInCells(token) {
-    const w = token.document?.width  ?? 1;
-    const h = token.document?.height ?? 1;
-    return { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) };
+    const { width, height } = getFinalBounds(token);
+    return { w: Math.max(1, Math.round(width)), h: Math.max(1, Math.round(height)) };
 }
 
 // Bounding-box overlap test in raw pixels, so it holds on gridless scenes where
@@ -602,8 +615,7 @@ function isCellOccupied(movingToken, px, py, excludeIds = new Set()) {
         if (excludeIds.has(other.id))     continue;
         if (other.document.hidden)        continue;
 
-        const ox1 = other.document.x;
-        const oy1 = other.document.y;
+        const { x: ox1, y: oy1 } = getFinalBounds(other);
         const { w: ow, h: oh } = getTokenSizeInCells(other);
         const ox2 = ox1 + (ow * gs), oy2 = oy1 + (oh * gs);
 
