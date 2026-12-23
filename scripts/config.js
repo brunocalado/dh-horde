@@ -37,7 +37,7 @@ class HordeGroupDataModel extends foundry.abstract.DataModel {
 // ─────────────────────────────────────────────────────────────────────────────
 class HordeDashboardMenu extends foundry.applications.api.ApplicationV2 {
     static DEFAULT_OPTIONS = {
-        id: "dh-horde-dashboard-shell",
+        id: `${MODULE_ID}-dashboard-shell`,
         window: { title: "DH_HORDE.DASHBOARD.title" }
     };
     async _renderHTML()  { return null; }
@@ -57,9 +57,6 @@ class HordeDashboardMenu extends foundry.applications.api.ApplicationV2 {
 // Config
 // ─────────────────────────────────────────────────────────────────────────────
 export class Config {
-    /** @type {boolean} Set to true by bootstrap after all prerequisites are ready */
-    static ready = false;
-
     /**
      * Registers all module settings and menus.
      * Called during the Foundry 'setup' hook.
@@ -213,37 +210,5 @@ export class Config {
         const scene = game.scenes.get(sceneId);
         const tokenDoc = scene?.tokens?.get(tokenId);
         return tokenDoc?.name ?? game.i18n.localize('DH_HORDE.TOKEN.unknown');
-    }
-
-    // ─────────────────────────────────────────────────────────────────────
-    //  Generic settings helpers
-    // ─────────────────────────────────────────────────────────────────────
-
-    /**
-     * Reads a single module setting by key.
-     * @param {string} key
-     * @returns {*}
-     */
-    static setting(key) {
-        return game.settings.get(MODULE_ID, key);
-    }
-
-    /**
-     * Writes a single module setting by key.
-     * @param {string} key
-     * @param {*} newValue
-     * @returns {Promise<void>}
-     */
-    static async modifySetting(key, newValue) {
-        await game.settings.set(MODULE_ID, key, newValue);
-    }
-
-    /**
-     * Promise-based delay utility.
-     * @param {number} msec
-     * @returns {Promise<void>}
-     */
-    static async sleep(msec) {
-        return new Promise(resolve => setTimeout(resolve, msec));
     }
 }

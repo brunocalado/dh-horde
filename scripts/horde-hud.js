@@ -21,8 +21,8 @@ const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
  */
 class HordeHudDialog extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
-        id: 'dh-horde-hud-dialog',
-        classes: [MODULE_ID, 'dh-horde-hud-app'],
+        id: `${MODULE_ID}-hud-dialog`,
+        classes: [MODULE_ID, `${MODULE_ID}-hud-app`],
         window: { title: 'DH_HORDE.HUD.title' },
         position: { width: 280 },
         actions: {
@@ -36,7 +36,7 @@ class HordeHudDialog extends HandlebarsApplicationMixin(ApplicationV2) {
     };
 
     static PARTS = {
-        main: { template: 'modules/dh-horde/templates/horde-hud-dialog.hbs' }
+        main: { template: `modules/${MODULE_ID}/templates/horde-hud-dialog.hbs` }
     };
 
     /**
@@ -105,7 +105,7 @@ export class HordeHud {
      * Hooks into the Token HUD to inject the Horde button on qualifying tokens.
      */
     static init() {
-        Hooks.on('renderTokenHUD', (app, html, data) => {
+        Hooks.on('renderTokenHUD', (app, html) => {
             if (!game.user.isGM) return;
             HordeHud._injectHUDButton(app, html);
         });
@@ -116,21 +116,16 @@ export class HordeHud {
      * is an adversary with system.type === "horde".
      */
     static _injectHUDButton(app, html) {
-        const root = html instanceof HTMLElement ? html : html[0];
-        if (!root) return;
+        const token = app.object;
+        if (token?.actor?.type !== 'adversary') return;
+        if (token.actor.system.type !== 'horde') return;
 
-        const token = app.object ?? app.token;
-        if (!token) return;
-
-        if (token.actor?.type !== 'adversary') return;
-        if (token.actor?.system?.type !== 'horde') return;
-
-        const colRight = root.querySelector('.col.right');
+        const colRight = html.querySelector('.col.right');
         if (!colRight) return;
 
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.classList.add('control-icon', 'dh-horde-hud-btn');
+        btn.classList.add('control-icon', `${MODULE_ID}-hud-btn`);
         btn.setAttribute('data-tooltip', 'DH_HORDE.HUD.title');
         btn.innerHTML = '<i class="fas fa-chess-rook"></i>';
 

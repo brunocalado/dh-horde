@@ -5,18 +5,11 @@
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3.
  */
+import { MODULE_ID } from './constants.js';
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Horde Executor — Token creation (multiply) and movement animation engine
 // ─────────────────────────────────────────────────────────────────────────────
-
-const GATHER_SPEED = {
-    fast:   { stepByStep: false, animPerCell: 150, maxAnim: 3000, delay: 0 },
-    normal: { stepByStep: true,  animPerCell: 200, maxAnim: 0,    delay: 200 },
-    slow:   { stepByStep: true,  animPerCell: 300, maxAnim: 0,    delay: 400 }
-};
-
-// Move All always uses 'fast' — dh-horde does not expose a gatherSpeed setting.
-const MOVE_ALL_SPEED = 'fast';
 
 // Delay between spawning each successive copy during multiply animation (ms).
 // Each token starts moving immediately after spawn; they travel concurrently.
@@ -26,6 +19,13 @@ const SPAWN_INTERVAL = 150;
 const SPAWN_ANIM_PER_CELL = 180;
 // Maximum total animation time for the spawn-crawl (ms).
 const SPAWN_ANIM_MAX = 2000;
+
+// Animation duration per cell for Move All (ms).
+const GATHER_ANIM_PER_CELL = 150;
+// Maximum total animation time for Move All (ms).
+const GATHER_ANIM_MAX = 3000;
+// How many cells around its slot a member tries before it stays where it is.
+const GATHER_MAX_SEARCH = 48;
 
 // Fixed movement distances, expressed in the scene's own distance units (Close /
 // Far). They are converted to cells at call time via unitsToCells() so a scene with
@@ -253,7 +253,7 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
                     x: targetCellX + spiralPositions[i].x,
                     y: targetCellY + spiralPositions[i].y
                 };
-                movePromises.push(gatherToken(memberToken, targetCell, lattice, takenCells, new Set(reservedIds), 48, MOVE_ALL_SPEED));
+                movePromises.push(gatherToken(memberToken, targetCell, lattice, takenCells, new Set(reservedIds)));
             }
         }
 
@@ -329,7 +329,7 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
             }
 
             if (bestDestCell === null) {
-                console.warn(`dh-horde | (moveHordeTowardTarget) [${memberToken.name}]: no free destination found.`);
+                console.warn(`${MODULE_ID} | (moveHordeTowardTarget) [${memberToken.name}]: no free destination found.`);
                 continue;
             }
 
@@ -357,16 +357,14 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
 // Movement utilities
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function gatherToken(memberToken, targetCellPos, lattice, takenCells, reservedIds = new Set(), maxSearch = 48, speed = 'fast') {
+async function gatherToken(memberToken, targetCellPos, lattice, takenCells, reservedIds) {
     const tokenDoc = memberToken.document;
     if (!tokenDoc) return;
-
-    const preset = GATHER_SPEED[speed] ?? GATHER_SPEED.fast;
 
     const start     = getFinalBounds(memberToken);
     const startCell = lattice.toCell(start.x, start.y);
 
-    const candidates = generateSpiralPositions(maxSearch, 0);
+    const candidates = generateSpiralPositions(GATHER_MAX_SEARCH, 0);
 
     for (const offset of candidates) {
         const goalCell = {
@@ -388,32 +386,17 @@ async function gatherToken(memberToken, targetCellPos, lattice, takenCells, rese
         takenCells.add(posKey);
         if (path.length < 2) return; // already there
 
-        if (preset.stepByStep) {
-            for (let i = 1; i < path.length; i++) {
-                const cell = path[i];
-                const sp   = lattice.toPoint(cell.x, cell.y);
-                await tokenDoc.move(
-                    [{ x: sp.x, y: sp.y }],
-                    { method: 'api', showRuler: false, constrainOptions: { ignoreWalls: true }, animation: { duration: preset.animPerCell } }
-                );
-                if (preset.delay > 0 && i < path.length - 1) {
-                    await new Promise(r => setTimeout(r, preset.delay));
-                }
-            }
-        } else {
-            const simplified = simplifyPath(path);
-            const waypoints  = simplified.slice(1).map(cell => lattice.toPoint(cell.x, cell.y));
-            await tokenDoc.move(waypoints, {
-                method: 'api',
-                showRuler: false,
-                constrainOptions: { ignoreWalls: true },
-                animation: { duration: Math.min(preset.animPerCell * path.length, preset.maxAnim) }
-            });
-        }
+        const waypoints = simplifyPath(path).slice(1).map(cell => lattice.toPoint(cell.x, cell.y));
+        await tokenDoc.move(waypoints, {
+            method: 'api',
+            showRuler: false,
+            constrainOptions: { ignoreWalls: true },
+            animation: { duration: Math.min(GATHER_ANIM_PER_CELL * path.length, GATHER_ANIM_MAX) }
+        });
         return;
     }
 
-    console.warn(`dh-horde | (gatherToken) [${memberToken.name}]: no reachable free cell found within ${maxSearch} attempts, leaving in place.`);
+    console.warn(`${MODULE_ID} | (gatherToken) [${memberToken.name}]: no reachable free cell found within ${GATHER_MAX_SEARCH} attempts, leaving in place.`);
 }
 
 function findPath(startCell, goalCell, lattice, maxIterations = 800) {

@@ -123,7 +123,7 @@ export class VisualMarkers {
         const borderColor = isLeader ? LEADER_COLOR : MEMBER_COLOR;
 
         const container = new PIXI.Container();
-        container.name = `dh-horde-marker-${token.id}`;
+        container.name = `${MODULE_ID}-marker-${token.id}`;
 
         const w = token.w;
         const h = token.h;

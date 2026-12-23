@@ -26,8 +26,8 @@ export class Dashboard extends HandlebarsApplicationMixin(ApplicationV2) {
     #expandedGroups = new Set();
 
     static DEFAULT_OPTIONS = {
-        id: "dh-horde-dashboard-window",
-        classes: [MODULE_ID, "dh-horde-dashboard-app"],
+        id: `${MODULE_ID}-dashboard-window`,
+        classes: [MODULE_ID, `${MODULE_ID}-dashboard-app`],
         window: {
             title: "DH_HORDE.DASHBOARD.title",
             resizable: true
@@ -43,7 +43,7 @@ export class Dashboard extends HandlebarsApplicationMixin(ApplicationV2) {
     };
 
     static PARTS = {
-        main: { template: "modules/dh-horde/templates/dashboard.hbs" }
+        main: { template: `modules/${MODULE_ID}/templates/dashboard.hbs` }
     };
 
     /**

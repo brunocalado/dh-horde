@@ -27,21 +27,15 @@ Hooks.once('setup', () => {
 
 /**
  * Initialize all subsystems once Foundry is fully ready.
- * Template preloading, HUD injection, auto-promotion hooks, PIXI markers,
+ * HUD injection, auto-promotion hooks, damage filter, PIXI markers,
  * and dashboard registration all happen here.
  */
-Hooks.once('ready', async () => {
-    await foundry.applications.handlebars.loadTemplates([
-        'modules/dh-horde/templates/horde-hud-dialog.hbs',
-        'modules/dh-horde/templates/dashboard.hbs'
-    ]);
-
+Hooks.once('ready', () => {
     HordeHud.init();
     HordeManager.init();
     HordeDamageFilter.init();
     VisualMarkers.init();
     Dashboard.init();
 
-    Config.ready = true;
-    console.log(`dh-horde | Ready! v${game.modules.get(MODULE_ID).version}`);
+    console.log(`${MODULE_ID} | Ready! v${game.modules.get(MODULE_ID).version}`);
 });
