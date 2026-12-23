@@ -5,7 +5,7 @@
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3.
  */
-import { MODULE_ID, MEMBER_SIZE_SETTING } from './constants.js';
+import { MODULE_ID } from './constants.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HordeGroupDataModel — schema validation for each horde group entry
@@ -53,20 +53,6 @@ export class Config {
             config: false,
             type: Array,
             default: []
-        });
-
-        // ── Token size of a horde's members ───────────────────────────────
-        // Only the sizes of one square or less, because the horde is laid out with
-        // one member per cell. The system owns how many squares each size is.
-        const { tokenSize } = CONFIG.DH.ACTOR;
-        game.settings.register(MODULE_ID, MEMBER_SIZE_SETTING, {
-            name: 'DH_HORDE.SETTINGS.memberSize.name',
-            hint: 'DH_HORDE.SETTINGS.memberSize.hint',
-            scope: 'world',
-            config: true,
-            type: String,
-            choices: Object.fromEntries([tokenSize.medium, tokenSize.small, tokenSize.tiny].map(s => [s.id, s.label])),
-            default: tokenSize.medium.id
         });
     }
 

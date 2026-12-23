@@ -5,7 +5,7 @@
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3.
  */
-import { MODULE_ID, MEMBER_SIZE_SETTING } from './constants.js';
+import { MODULE_ID } from './constants.js';
 import { Config } from './config.js';
 import { VisualMarkers } from './visual-markers.js';
 import { notify } from './helpers.js';
@@ -378,35 +378,38 @@ export class HordeManager {
      * changed, the system would resize the token in a later task, after the copies had
      * been placed by the old size.
      *
-     * A custom size was typed by hand for that token, so it is left alone.
+     * A Custom size was typed in the token's configuration by the GM, and the system
+     * does not touch it either, so the copies are made with it, whatever it is.
      * @param {TokenDocument} tokenDoc - Already unlinked, or the world actor would change
      * @returns {Promise<string|null>} The size it had, or null if it was small enough
      */
     static async #shrinkToMember(tokenDoc) {
+        const { custom, medium } = CONFIG.DH.ACTOR.tokenSize;
         const { tokenSizes } = game.system.settings.homebrew;
-        const { size }   = tokenDoc.actor.system;
-        const memberSize = game.settings.get(MODULE_ID, MEMBER_SIZE_SETTING);
-        const cells      = tokenSizes[memberSize];
-        if (size === CONFIG.DH.ACTOR.tokenSize.custom.id || tokenSizes[size] <= cells) return null;
+        const { size } = tokenDoc.actor.system;
+        const cells    = tokenSizes[medium.id];
+        if (size === custom.id || tokenSizes[size] <= cells) return null;
 
         await tokenDoc.update({
             ...getCenteredPosition(tokenDoc, cells),
             width: cells,
             height: cells,
             depth: cells,
-            delta: { system: { size: memberSize } }
+            delta: { system: { size: medium.id } }
         }, { animate: false });
         return size;
     }
 
     /**
      * Undoes #shrinkToMember. The system resizes and snaps the token on its own.
+     * A token that is no longer Medium was resized by the GM since, and keeps that size.
      * @param {TokenDocument} [tokenDoc]
      * @param {string|null} size - What #shrinkToMember returned
      * @returns {Promise<void>}
      */
     static async #restoreSize(tokenDoc, size) {
-        if (size) await tokenDoc?.actor?.update({ 'system.size': size });
+        if (!size || tokenDoc?.actor?.system.size !== CONFIG.DH.ACTOR.tokenSize.medium.id) return;
+        await tokenDoc.actor.update({ 'system.size': size });
     }
 
     /**

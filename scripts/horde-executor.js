@@ -520,9 +520,9 @@ function createLattice(anchorToken) {
 
         /** Cell {x=column, y=row} → where `token` stands in it. */
         place(token, cell) {
-            const inset  = getInset(getFinalBounds(token).width);
+            const { width, height } = getFinalBounds(token);
             const corner = this.toPoint(cell.x, cell.y);
-            return { x: corner.x + inset, y: corner.y + inset };
+            return { x: corner.x + getInset(width), y: corner.y + getInset(height) };
         }
     };
 }
@@ -576,7 +576,7 @@ function cellKey({ x, y }) {
  * Distance from a cell's corner to a token centred in it. The system centres tokens
  * smaller than a cell; bigger ones start at the corner. Whole pixels only, because
  * a token's x and y are integers.
- * @param {number} cells - Token width
+ * @param {number} cells - Token width or height
  * @returns {number}
  */
 function getInset(cells) {
@@ -584,15 +584,15 @@ function getInset(cells) {
 }
 
 /**
- * Where a token goes when its width changes to `cells`, so that it stays in the same cell.
+ * Where a token goes when it becomes `cells` wide and high, so that it stays in the same cell.
  * @param {TokenDocument} tokenDoc
  * @param {number} cells
  * @returns {{x: number, y: number}}
  */
 export function getCenteredPosition(tokenDoc, cells) {
-    const { x, y, width } = tokenDoc._source;
-    const shift = getInset(cells) - getInset(width);
-    return { x: x + shift, y: y + shift };
+    const { x, y, width, height } = tokenDoc._source;
+    const inset = getInset(cells);
+    return { x: x + inset - getInset(width), y: y + inset - getInset(height) };
 }
 
 function getTokenSizeInCells(token) {

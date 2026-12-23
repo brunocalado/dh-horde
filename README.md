@@ -46,7 +46,9 @@ The copies come out of the original token and walk to their places in a spiral a
 
 Before copying, the original token is unlinked from the actor, so each token has its own data.
 
-If the horde is larger than Medium, each token becomes Medium, which is one square, because it now stands for one creature. To use smaller tokens, open **Game Settings** and change **Horde Token Size** to Small or Tiny. When you dissolve the horde, the token that stays gets its original size back.
+If the horde is larger than Medium, each token becomes Medium, which is one square, because it now stands for one creature. When you dissolve the horde, the token that stays gets its original size back.
+
+To use another size, such as 0.7, change the token before you multiply. In the token's configuration, open the **Appearance** tab, set **Size Category** to **Custom** and save. Daggerheart unlocks **Width** and **Height** only after that, so open the window again and type the size you want. The horde keeps a custom size as it is, but tokens larger than one square overlap. To set it once for every new token, do the same in the actor's prototype token.
 
 ### Step 3: move the horde
 
