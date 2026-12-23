@@ -42,7 +42,7 @@ The number of tokens is the first value times the HP the horde still has (maximu
 2. In the Token HUD, click the chess rook icon (**Horde Actions**).
 3. Click **Multiply Horde**.
 
-The copies come out of the original token and walk to their places in a spiral around it.
+The copies come out of the original token and walk to their places in a spiral around it. Next to a wall, they stay on the original token's side, and go past the wall only when there is no room left on that side.
 
 Before copying, the original token is unlinked from the actor, so each token has its own data.
 
