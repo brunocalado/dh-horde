@@ -1,4 +1,4 @@
-# Unreleased
+# 0.1.0
 
 - [Breaking][Changed] Requires Daggerheart 2.14.1 or later. Earlier system versions are not supported.
 - [Changed] The tokens of a horde larger than Medium become Medium (one square) when it is multiplied, so they no longer overlap. Dissolving the horde gives the remaining token its original size back. To use another size, set the token to Custom in its own configuration before multiplying.
