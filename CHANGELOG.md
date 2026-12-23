@@ -1,3 +1,7 @@
+# Unreleased
+
+- [Fixed] An area heal that hits several tokens of the same horde posts its chat summary again on Daggerheart 2.14. It failed with an error, and no target of the roll got a summary or an Undo button.
+
 # 0.0.8
 
 - [Fixed] An area attack whose action comes from a compendium again counts once per horde on Daggerheart 2.12, instead of once per token hit.

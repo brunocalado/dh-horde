@@ -13,8 +13,8 @@ import { Config } from './config.js';
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Daggerheart applies damage to every target in one synchronous loop
-// (DamageField.applyDamage, onApplyDamage, onRollSimple), but since 2.12
-// takeDamage awaits fromUuid(actionUuid) before firing preTakeDamage. When the
+// (DamageField.applyDamage, onApplyDamage, onRollSimple), but takeDamage
+// awaits fromUuid(actionUuid) before firing preTakeDamage. When the
 // action lives in a compendium that await is a server round trip, so the hooks of
 // one click no longer land in the same microtask, and they may arrive out of order.
 // Group ids are therefore remembered for a short time window after the first hit:
@@ -25,12 +25,29 @@ import { Config } from './config.js';
 const WINDOW_MS = 500;
 const seen = new Set();
 
-function onlyFirstPerHorde(actor) {
+/**
+ * Whether this hit repeats one its horde already took in the current window.
+ * @param {Actor} actor - The actor about to take damage or healing
+ * @returns {boolean}
+ */
+function isRepeatHit(actor) {
     const group = Config.findGroupByTokenId(actor.token?.id);
-    if (!group) return;
+    if (!group) return false;
     if (seen.size === 0) setTimeout(() => seen.clear(), WINDOW_MS);
-    if (seen.has(group.id)) return false;
+    if (seen.has(group.id)) return true;
     seen.add(group.id);
+    return false;
+}
+
+function skipRepeatDamage(actor) {
+    if (isRepeatHit(actor)) return false;
+}
+
+// Emptied, not cancelled: a cancelled heal makes takeHealing return null, and the
+// system's healing summary maps over every target's updates without checking, so no
+// target of the roll would get a summary or an Undo. An emptied one returns [].
+function skipRepeatHealing(actor, args) {
+    if (isRepeatHit(actor)) args.resourceUpdates.length = 0;
 }
 
 export const HordeDamageFilter = {
@@ -39,7 +56,7 @@ export const HordeDamageFilter = {
      * whoever applied the damage.
      */
     init() {
-        Hooks.on('daggerheart.preTakeDamage', onlyFirstPerHorde);
-        Hooks.on('daggerheart.preTakeHealing', onlyFirstPerHorde);
+        Hooks.on('daggerheart.preTakeDamage', skipRepeatDamage);
+        Hooks.on('daggerheart.preTakeHealing', skipRepeatHealing);
     }
 };
