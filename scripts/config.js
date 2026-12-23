@@ -5,7 +5,7 @@
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3.
  */
-import { MODULE_ID } from './constants.js';
+import { MODULE_ID, MEMBER_SIZE_SETTING } from './constants.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HordeGroupDataModel — schema validation for each horde group entry
@@ -27,7 +27,10 @@ class HordeGroupDataModel extends foundry.abstract.DataModel {
             // The horde's canonical marked HP and stress. Every member token mirrors
             // these; a member's own value is only a report to reconcile against.
             hp:        new fields.NumberField({ required: true, integer: true, min: 0, initial: 0 }),
-            stress:    new fields.NumberField({ required: true, integer: true, min: 0, initial: 0 })
+            stress:    new fields.NumberField({ required: true, integer: true, min: 0, initial: 0 }),
+            // The system size the origin token had, when Multiply made it smaller.
+            // Null when it kept its size, as in every group stored before this field.
+            originalSize: new fields.StringField({ required: true, nullable: true, blank: false, initial: null })
         };
     }
 }
@@ -52,6 +55,19 @@ export class Config {
             default: []
         });
 
+        // ── Token size of a horde's members ───────────────────────────────
+        // Only the sizes of one square or less, because the horde is laid out with
+        // one member per cell. The system owns how many squares each size is.
+        const { tokenSize } = CONFIG.DH.ACTOR;
+        game.settings.register(MODULE_ID, MEMBER_SIZE_SETTING, {
+            name: 'DH_HORDE.SETTINGS.memberSize.name',
+            hint: 'DH_HORDE.SETTINGS.memberSize.hint',
+            scope: 'world',
+            config: true,
+            type: String,
+            choices: Object.fromEntries([tokenSize.medium, tokenSize.small, tokenSize.tiny].map(s => [s.id, s.label])),
+            default: tokenSize.medium.id
+        });
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -119,7 +135,7 @@ export class Config {
     /**
      * Creates a new horde group entry and persists it.
      * Generates a stable unique ID via foundry.utils.randomID().
-     * @param {object} data - { sceneId, leaderId, memberIds, hp, stress }
+     * @param {object} data - { sceneId, leaderId, memberIds, hp, stress, originalSize }
      * @returns {Promise<object>} The newly created group object
      */
     static async createGroup(data) {
@@ -129,7 +145,8 @@ export class Config {
             leaderId: data.leaderId ?? '',
             memberIds: data.memberIds ?? [],
             hp: data.hp ?? 0,
-            stress: data.stress ?? 0
+            stress: data.stress ?? 0,
+            originalSize: data.originalSize ?? null
         }).toObject();
         // game.settings.get hands back the cached array itself, so every mutator
         // works on a clone and the cache only changes through settings.set.

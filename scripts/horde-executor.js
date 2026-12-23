@@ -78,12 +78,9 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
     const leaderCellY = leaderCell.y + Math.floor(lh / 2);
 
     // ── Phase 1: Pre-compute all destination cells ──
-    const spiralOffsets      = generateSpiralPositions((count + excludeIds.size) * 3, leaderStartRing);
-    const reservedPositions  = new Set();
-    const destCells          = [];   // { x, y } in pixel coords, snapped
-
-    const originSnapped = lattice.snap(origin.x, origin.y);
-    reservedPositions.add(`${originSnapped.x},${originSnapped.y}`);
+    const spiralOffsets = generateSpiralPositions((count + excludeIds.size) * 3, leaderStartRing);
+    const reservedCells = new Set([cellKey(leaderCell)]);
+    const destCells     = [];
 
     // Reserve cells already occupied by existing horde members so new tokens
     // never stack on top of them, but still allow spiral slots past them.
@@ -91,23 +88,19 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
         const tok = canvas.tokens.get(id);
         if (!tok || tok.id === originToken.id) continue;
         const { x, y } = getFinalBounds(tok);
-        const sp = lattice.snap(x, y);
-        reservedPositions.add(`${sp.x},${sp.y}`);
+        reservedCells.add(cellKey(lattice.toCell(x, y)));
     }
 
     let spiralIdx = 0;
     while (destCells.length < count && spiralIdx < spiralOffsets.length) {
-        const offset  = spiralOffsets[spiralIdx++];
-        const cellX   = leaderCellX + offset.x;
-        const cellY   = leaderCellY + offset.y;
-        const snapped = lattice.toPoint(cellX, cellY);
-        const posKey  = `${snapped.x},${snapped.y}`;
+        const offset = spiralOffsets[spiralIdx++];
+        const cell   = { x: leaderCellX + offset.x, y: leaderCellY + offset.y };
 
-        if (reservedPositions.has(posKey)) continue;
-        if (isCellOccupied(originToken, snapped.x, snapped.y, excludeIds)) continue;
+        if (reservedCells.has(cellKey(cell))) continue;
+        if (isCellOccupied(originToken, lattice.place(originToken, cell), excludeIds)) continue;
 
-        reservedPositions.add(posKey);
-        destCells.push(snapped);
+        reservedCells.add(cellKey(cell));
+        destCells.push(cell);
     }
 
     if (destCells.length === 0) return none;
@@ -115,11 +108,12 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
     // ── Phase 2: Spawn + animate each copy sequentially with SPAWN_INTERVAL stagger ──
     const createdIds   = [];
     const movePromises = [];
+    const spawnPoint   = lattice.place(originToken, leaderCell);
 
-    for (const dest of destCells) {
+    for (const destCell of destCells) {
         // Create the copy at the origin position
         const [doc] = await scene.createEmbeddedDocuments('Token', [
-            { ...baseData, x: originSnapped.x, y: originSnapped.y }
+            { ...baseData, ...spawnPoint }
         ]);
 
         if (!doc) continue;
@@ -129,13 +123,12 @@ export async function createHordeCopies(originToken, count, { excludeIds = new S
         const liveToken = canvas.tokens.get(doc.id);
 
         if (liveToken) {
-            const destCell = lattice.toCell(dest.x, dest.y);
             // Fire-and-forget: store the promise so we can await all at the end
             movePromises.push(spawnCrawl(liveToken, leaderCell, destCell, lattice));
         }
 
         // Stagger: wait before spawning the next copy
-        if (destCells.indexOf(dest) < destCells.length - 1) {
+        if (destCells.indexOf(destCell) < destCells.length - 1) {
             await new Promise(r => setTimeout(r, SPAWN_INTERVAL));
         }
     }
@@ -160,13 +153,12 @@ async function spawnCrawl(token, originCell, destCell, lattice) {
 
     if (!path || path.length < 2) {
         // Fallback: direct teleport if no path found
-        const sp = lattice.toPoint(destCell.x, destCell.y);
-        await tokenDoc.update({ x: sp.x, y: sp.y });
+        await tokenDoc.update(lattice.place(token, destCell));
         return;
     }
 
     const simplified = simplifyPath(path);
-    const waypoints  = simplified.slice(1).map(cell => lattice.toPoint(cell.x, cell.y));
+    const waypoints  = simplified.slice(1).map(cell => lattice.place(token, cell));
 
     const duration = Math.min(SPAWN_ANIM_PER_CELL * path.length, SPAWN_ANIM_MAX);
 
@@ -309,15 +301,12 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
                 let foundCell = null;
 
                 for (const offset of candidateOffsets) {
-                    const cellX   = stopCell.x + offset.x;
-                    const cellY   = stopCell.y + offset.y;
-                    const snapped = lattice.toPoint(cellX, cellY);
-                    const posKey  = `${snapped.x},${snapped.y}`;
+                    const cell = { x: stopCell.x + offset.x, y: stopCell.y + offset.y };
 
-                    if (reservedCells.has(posKey)) continue;
-                    if (isCellOccupied(memberToken, snapped.x, snapped.y, hordeIds)) continue;
+                    if (reservedCells.has(cellKey(cell))) continue;
+                    if (isCellOccupied(memberToken, lattice.place(memberToken, cell), hordeIds)) continue;
 
-                    foundCell = { x: cellX, y: cellY };
+                    foundCell = cell;
                     break;
                 }
 
@@ -334,15 +323,14 @@ export async function moveHordeTowardTarget(memberTokens, targets, mode) {
             }
 
             usedSlotIndices.add(bestSlotIdx);
-            const snapped = lattice.toPoint(bestDestCell.x, bestDestCell.y);
-            reservedCells.add(`${snapped.x},${snapped.y}`);
+            reservedCells.add(cellKey(bestDestCell));
             assignments.push({ memberToken, destCell: bestDestCell });
         }
     }
 
     const updates = [];
     for (const { memberToken, destCell } of assignments) {
-        const sp = lattice.toPoint(destCell.x, destCell.y);
+        const sp = lattice.place(memberToken, destCell);
         const { x, y } = getFinalBounds(memberToken);
         if (sp.x === x && sp.y === y) continue;
         updates.push({ _id: memberToken.id, x: sp.x, y: sp.y });
@@ -372,21 +360,18 @@ async function gatherToken(memberToken, targetCellPos, lattice, takenCells, rese
             y: targetCellPos.y + offset.y
         };
 
-        const snapped = lattice.toPoint(goalCell.x, goalCell.y);
-        const posKey  = `${snapped.x},${snapped.y}`;
-
         // The other members have not moved yet when this runs, so the cells they were
         // given are only known from here.
-        if (takenCells.has(posKey)) continue;
-        if (isCellOccupied(memberToken, snapped.x, snapped.y, reservedIds)) continue;
+        if (takenCells.has(cellKey(goalCell))) continue;
+        if (isCellOccupied(memberToken, lattice.place(memberToken, goalCell), reservedIds)) continue;
 
         const path = findPath(startCell, goalCell, lattice);
         if (!path) continue;
 
-        takenCells.add(posKey);
+        takenCells.add(cellKey(goalCell));
         if (path.length < 2) return; // already there
 
-        const waypoints = simplifyPath(path).slice(1).map(cell => lattice.toPoint(cell.x, cell.y));
+        const waypoints = simplifyPath(path).slice(1).map(cell => lattice.place(memberToken, cell));
         await tokenDoc.move(waypoints, {
             method: 'api',
             showRuler: false,
@@ -501,7 +486,7 @@ function simplifyPath(path) {
  * sit flush against that token rather than against the scene origin.
  *
  * @param {Token} anchorToken - Token the operation revolves around (leader or target)
- * @returns {{size: number, toPoint: Function, toCell: Function, snap: Function}}
+ * @returns {{size: number, toPoint: Function, toCell: Function, place: Function}}
  */
 function createLattice(anchorToken) {
     const size     = canvas.grid.size;
@@ -512,7 +497,7 @@ function createLattice(anchorToken) {
     // cell indices stay small. Double modulo keeps a negative coordinate positive.
     // TokenDocument x/y and Scene grid.size are integer fields, so every lattice point
     // is an integer too — TokenDocument would reject a fractional coordinate.
-    const anchor = getFinalBounds(anchorToken);
+    const anchor = getCenteredPosition(anchorToken.document, 1);
     const ox = gridless ? (((anchor.x % size) + size) % size) : 0;
     const oy = gridless ? (((anchor.y % size) + size) % size) : 0;
 
@@ -533,10 +518,11 @@ function createLattice(anchorToken) {
             };
         },
 
-        /** Pixel coordinates → top-left pixel coordinates of the containing cell. */
-        snap(x, y) {
-            const cell = this.toCell(x, y);
-            return this.toPoint(cell.x, cell.y);
+        /** Cell {x=column, y=row} → where `token` stands in it. */
+        place(token, cell) {
+            const inset  = getInset(getFinalBounds(token).width);
+            const corner = this.toPoint(cell.x, cell.y);
+            return { x: corner.x + inset, y: corner.y + inset };
         }
     };
 }
@@ -581,6 +567,34 @@ function getFinalBounds(token) {
     return { x, y, width, height };
 }
 
+/** Key of a cell in the sets of cells already given out. */
+function cellKey({ x, y }) {
+    return `${x},${y}`;
+}
+
+/**
+ * Distance from a cell's corner to a token centred in it. The system centres tokens
+ * smaller than a cell; bigger ones start at the corner. Whole pixels only, because
+ * a token's x and y are integers.
+ * @param {number} cells - Token width
+ * @returns {number}
+ */
+function getInset(cells) {
+    return Math.round(Math.max(0, 1 - cells) * canvas.grid.size / 2);
+}
+
+/**
+ * Where a token goes when its width changes to `cells`, so that it stays in the same cell.
+ * @param {TokenDocument} tokenDoc
+ * @param {number} cells
+ * @returns {{x: number, y: number}}
+ */
+export function getCenteredPosition(tokenDoc, cells) {
+    const { x, y, width } = tokenDoc._source;
+    const shift = getInset(cells) - getInset(width);
+    return { x: x + shift, y: y + shift };
+}
+
 function getTokenSizeInCells(token) {
     const { width, height } = getFinalBounds(token);
     return { w: Math.max(1, Math.round(width)), h: Math.max(1, Math.round(height)) };
@@ -588,9 +602,9 @@ function getTokenSizeInCells(token) {
 
 // Bounding-box overlap test in raw pixels, so it holds on gridless scenes where
 // token positions do not line up with any cell boundary.
-function isCellOccupied(movingToken, px, py, excludeIds = new Set()) {
+function isCellOccupied(movingToken, { x: px, y: py }, excludeIds) {
     const gs = canvas.grid.size;
-    const { w: mw, h: mh } = getTokenSizeInCells(movingToken);
+    const { width: mw, height: mh } = getFinalBounds(movingToken);
     const mx2 = px + (mw * gs), my2 = py + (mh * gs);
 
     for (const other of canvas.tokens.placeables) {
@@ -598,8 +612,7 @@ function isCellOccupied(movingToken, px, py, excludeIds = new Set()) {
         if (excludeIds.has(other.id))     continue;
         if (other.document.hidden)        continue;
 
-        const { x: ox1, y: oy1 } = getFinalBounds(other);
-        const { w: ow, h: oh } = getTokenSizeInCells(other);
+        const { x: ox1, y: oy1, width: ow, height: oh } = getFinalBounds(other);
         const ox2 = ox1 + (ow * gs), oy2 = oy1 + (oh * gs);
 
         if (px < ox2 && mx2 > ox1 && py < oy2 && my2 > oy1) return true;

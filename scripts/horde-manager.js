@@ -5,11 +5,11 @@
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License version 3.
  */
-import { MODULE_ID } from './constants.js';
+import { MODULE_ID, MEMBER_SIZE_SETTING } from './constants.js';
 import { Config } from './config.js';
 import { VisualMarkers } from './visual-markers.js';
 import { notify } from './helpers.js';
-import { createHordeCopies, moveHordeTowardTarget } from './horde-executor.js';
+import { createHordeCopies, getCenteredPosition, moveHordeTowardTarget } from './horde-executor.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HordeManager — Business logic for horde multiplication, movement, stat
@@ -337,6 +337,7 @@ export class HordeManager {
             if (token.document.actorLink !== false) {
                 await token.document.update({ actorLink: false });
             }
+            const originalSize = await HordeManager.#shrinkToMember(token.document);
 
             // The origin token is one of the horde's members, so only count - 1 copies
             // are needed; this keeps the initial size equal to the regeneration cap.
@@ -347,6 +348,7 @@ export class HordeManager {
             animations.catch(err => console.error(`${MODULE_ID} |`, err));
 
             if (copies > 0 && newIds.length === 0) {
+                await HordeManager.#restoreSize(token.document, originalSize);
                 notify('warn', 'noPlacement');
                 return;
             }
@@ -357,12 +359,54 @@ export class HordeManager {
                 leaderId: token.id,
                 memberIds: allMemberIds,
                 hp: currentHp,
-                stress
+                stress,
+                originalSize
             });
 
             VisualMarkers._refreshAll();
             notify('info', 'created', { count: allMemberIds.length });
         });
+    }
+
+    /**
+     * Gives the origin token the size its copies will have. A stat block's size is the
+     * size of the whole group, but each token stands for one creature, and copies of a
+     * Huge horde would pile up on each other.
+     *
+     * The system sizes every token from its actor's system.size, so that value has to
+     * change too, on this token's own delta. Both go in one update: if only the actor
+     * changed, the system would resize the token in a later task, after the copies had
+     * been placed by the old size.
+     *
+     * A custom size was typed by hand for that token, so it is left alone.
+     * @param {TokenDocument} tokenDoc - Already unlinked, or the world actor would change
+     * @returns {Promise<string|null>} The size it had, or null if it was small enough
+     */
+    static async #shrinkToMember(tokenDoc) {
+        const { tokenSizes } = game.system.settings.homebrew;
+        const { size }   = tokenDoc.actor.system;
+        const memberSize = game.settings.get(MODULE_ID, MEMBER_SIZE_SETTING);
+        const cells      = tokenSizes[memberSize];
+        if (size === CONFIG.DH.ACTOR.tokenSize.custom.id || tokenSizes[size] <= cells) return null;
+
+        await tokenDoc.update({
+            ...getCenteredPosition(tokenDoc, cells),
+            width: cells,
+            height: cells,
+            depth: cells,
+            delta: { system: { size: memberSize } }
+        }, { animate: false });
+        return size;
+    }
+
+    /**
+     * Undoes #shrinkToMember. The system resizes and snaps the token on its own.
+     * @param {TokenDocument} [tokenDoc]
+     * @param {string|null} size - What #shrinkToMember returned
+     * @returns {Promise<void>}
+     */
+    static async #restoreSize(tokenDoc, size) {
+        if (size) await tokenDoc?.actor?.update({ 'system.size': size });
     }
 
     /**
@@ -415,6 +459,7 @@ export class HordeManager {
             if (memberIdsToDelete.length > 0) {
                 await scene.deleteEmbeddedDocuments('Token', memberIdsToDelete);
             }
+            await HordeManager.#restoreSize(scene?.tokens.get(group.leaderId), group.originalSize);
 
             VisualMarkers._refreshAll();
             notify('info', 'dissolved', { count: memberIdsToDelete.length });

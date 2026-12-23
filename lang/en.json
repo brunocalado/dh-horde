@@ -5,6 +5,10 @@
         "name": "Horde Dashboard",
         "label": "Manage Hordes",
         "hint": "View and manage active horde groups."
+      },
+      "memberSize": {
+        "name": "Horde Token Size",
+        "hint": "The size of each token when a horde is multiplied. A horde that is already this size or smaller keeps its own size. By default, Medium is 1 square, Small is 0.8 and Tiny is 0.5. Hordes already on the map do not change."
       }
     },
     "HUD": {

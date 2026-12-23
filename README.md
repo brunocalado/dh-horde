@@ -46,6 +46,8 @@ The copies come out of the original token and walk to their places in a spiral a
 
 Before copying, the original token is unlinked from the actor, so each token has its own data.
 
+If the horde is larger than Medium, each token becomes Medium, which is one square, because it now stands for one creature. To use smaller tokens, open **Game Settings** and change **Horde Token Size** to Small or Tiny. When you dissolve the horde, the token that stays gets its original size back.
+
 ### Step 3: move the horde
 
 1. Target one or more enemy tokens as the GM (with the target icon, or press `T` while hovering over the token).

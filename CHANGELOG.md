@@ -1,6 +1,8 @@
 # Unreleased
 
 - [Breaking][Changed] Requires Daggerheart 2.14.1 or later. Earlier system versions are not supported.
+- [Added] The "Horde Token Size" setting, to make the tokens of a horde Small or Tiny instead of Medium.
+- [Changed] The tokens of a horde larger than Medium become Medium (one square) when it is multiplied, so they no longer overlap. Dissolving the horde gives the remaining token its original size back.
 - [Fixed] An area heal that hits several tokens of the same horde posts its chat summary again on Daggerheart 2.14. It failed with an error, and no target of the roll got a summary or an Undo button.
 - [Fixed] Tokens that come back when a horde is healed no longer land on top of members that are still on the map.
 - [Fixed] Move All no longer sends two tokens to the same cell when something blocks the way, or when it is pressed again.
